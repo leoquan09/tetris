@@ -2,6 +2,7 @@
 #include "pieceConfigs.h"
 #include <array>
 #include <vector>
+#include <iostream>
 #include <random>
 
 constexpr int CELL_SIZE = 30;
@@ -10,20 +11,32 @@ constexpr int GRID_ROWS = 20;
 constexpr int SCREEN_WIDTH = GRID_COLS * CELL_SIZE;
 constexpr int SCREEN_HEIGHT = GRID_ROWS * CELL_SIZE;
 
-void drawPiece(const std::vector<piece_configs::Piece>& pieces);
-void createPiece(std::vector<char>& bag, const std::vector<char>& types, std::vector<piece_configs::Piece>& placedPieces);
+void drawGrid(const std::vector<std::vector<int>>& grid);
+void drawActivePiece(const piece_configs::Piece& piece);
+piece_configs::Piece createPiece(std::vector<char>& bag, const std::vector<char>& types);
 bool isValidPosition(const piece_configs::Piece& piece, int testX, int testY, int testRotation, const std::vector<std::vector<int>>& lock_grid);
-void updateGrid(std::vector<std::vector<int>>& lock_grid, const std::vector<piece_configs::Piece>& pieces);
+void stampPieceToGrid(std::vector<std::vector<int>>& lock_grid, const piece_configs::Piece& piece);
 bool isLockedAboveTop(const piece_configs::Piece& piece);
+void checkClears(std::vector<std::vector<int>>& grid);
+void printGrid(const std::vector<std::vector<int>>& lock_grid);
+void lockAndSpawnPiece(
+    piece_configs::Piece& activePiece,
+    std::vector<std::vector<int>>& lock_grid,
+    std::vector<char>& bag,
+    const std::vector<char>& types,
+    bool& gameOver
+);
 
 int main() {
-    std::vector<char> types = {'i', 'o', 't', 's', 'z', 'j', 'l'};
+    const std::vector<char> types = {'i', 'o', 't', 's', 'z', 'j', 'l'};
     std::vector<char> bag = {'i', 'o', 't', 's', 'z', 'j', 'l'};
-    std::vector<piece_configs::Piece> placedPieces;
     std::vector<std::vector<int>> lock_grid(GRID_ROWS, std::vector<int>(GRID_COLS, 0));
     bool gameOver = false;
 
-    createPiece(bag, types, placedPieces);
+    piece_configs::Piece activePiece = createPiece(bag, types);
+    if (!isValidPosition(activePiece, activePiece.x, activePiece.y, activePiece.rotation, lock_grid)) {
+        gameOver = true;
+    }
 
     SetConfigFlags(FLAG_WINDOW_HIGHDPI);
     InitWindow(SCREEN_WIDTH, SCREEN_HEIGHT, "tetris");
@@ -35,77 +48,59 @@ int main() {
     while (!WindowShouldClose()) {
         timer += GetFrameTime();
 
-        if (!gameOver && !placedPieces.empty()) {
-            auto& current = placedPieces.back();
-
+        if (!gameOver) {
             if (IsKeyPressed(KEY_E) || IsKeyPressed(KEY_W)) {
-                int nextRot = (current.rotation + 1) % 4;
-                if (isValidPosition(current, current.x, current.y, nextRot, lock_grid)) {
-                    current.rotation = nextRot;
+                int nextRot = (activePiece.rotation + 1) % 4;
+                if (isValidPosition(activePiece, activePiece.x, activePiece.y, nextRot, lock_grid)) {
+                    activePiece.rotation = nextRot;
                 }
             }
 
             if (IsKeyPressed(KEY_Q) || IsKeyPressed(KEY_S)) {
-                int nextRot = (current.rotation + 3) % 4;
-                if (isValidPosition(current, current.x, current.y, nextRot, lock_grid)) {
-                    current.rotation = nextRot;
+                int nextRot = (activePiece.rotation + 3) % 4;
+                if (isValidPosition(activePiece, activePiece.x, activePiece.y, nextRot, lock_grid)) {
+                    activePiece.rotation = nextRot;
                 }
             }
 
             if (IsKeyPressed(KEY_A)) {
-                if (isValidPosition(current, current.x - CELL_SIZE, current.y, current.rotation, lock_grid)) {
-                    current.x -= CELL_SIZE;
+                if (isValidPosition(activePiece, activePiece.x - CELL_SIZE, activePiece.y, activePiece.rotation, lock_grid)) {
+                    activePiece.x -= CELL_SIZE;
                 }
             }
 
             if (IsKeyPressed(KEY_D)) {
-                if (isValidPosition(current, current.x + CELL_SIZE, current.y, current.rotation, lock_grid)) {
-                    current.x += CELL_SIZE;
+                if (isValidPosition(activePiece, activePiece.x + CELL_SIZE, activePiece.y, activePiece.rotation, lock_grid)) {
+                    activePiece.x += CELL_SIZE;
                 }
             }
 
             if (IsKeyPressed(KEY_SPACE)) {
-                while (isValidPosition(current, current.x, current.y + CELL_SIZE, current.rotation, lock_grid)) {
-                    current.y += CELL_SIZE;
+                while (isValidPosition(activePiece, activePiece.x, activePiece.y + CELL_SIZE, activePiece.rotation, lock_grid)) {
+                    activePiece.y += CELL_SIZE;
                 }
-
-                updateGrid(lock_grid, placedPieces);
-
-                if (isLockedAboveTop(current)) {
-                    gameOver = true;
-                }
-
-                createPiece(bag, types, placedPieces);
-
-                auto& nextPiece = placedPieces.back();
-                if (!isValidPosition(nextPiece, nextPiece.x, nextPiece.y, nextPiece.rotation, lock_grid)) {
-                    gameOver = true;
-                }
+                lockAndSpawnPiece(activePiece, lock_grid, bag, types, gameOver);
+                timer = 0.0f;
             }
         }
 
         if (!gameOver && timer >= interval) {
             timer -= interval;
-            auto& current = placedPieces.back();
 
-            if (isValidPosition(current, current.x, current.y + CELL_SIZE, current.rotation, lock_grid)) {
-                current.y += CELL_SIZE;
+            if (isValidPosition(activePiece, activePiece.x, activePiece.y + CELL_SIZE, activePiece.rotation, lock_grid)) {
+                activePiece.y += CELL_SIZE;
             } else {
-                updateGrid(lock_grid, placedPieces);
-                createPiece(bag, types, placedPieces);
-
-                auto& nextPiece = placedPieces.back();
-                if (!isValidPosition(nextPiece, nextPiece.x, nextPiece.y, nextPiece.rotation, lock_grid)) {
-                    gameOver = true;
-                }
+                lockAndSpawnPiece(activePiece, lock_grid, bag, types, gameOver);
             }
         }
 
         BeginDrawing();
             ClearBackground(BLACK);
-            drawPiece(placedPieces);
+            drawGrid(lock_grid);
+            if (!gameOver) {
+                drawActivePiece(activePiece);
+            }
             if (gameOver) {
-                ClearBackground(BLACK);
                 DrawText("GAME OVER", 65, 270, 30, RED);
             }
         EndDrawing();
@@ -115,24 +110,89 @@ int main() {
     return 0;
 }
 
-void drawPiece(const std::vector<piece_configs::Piece>& pieces) {
-    for (const auto& piece : pieces) {
-        const auto& shape = piece.positions[piece.rotation];
-        int size = static_cast<int>(shape.size());
+void lockAndSpawnPiece(
+    piece_configs::Piece& activePiece,
+    std::vector<std::vector<int>>& lock_grid,
+    std::vector<char>& bag,
+    const std::vector<char>& types,
+    bool& gameOver
+) {
+    stampPieceToGrid(lock_grid, activePiece);
 
-        for (int row = 0; row < size; ++row) {
-            for (int col = 0; col < size; ++col) {
-                if (shape[row][col] == 1) {
-                    DrawRectangle(
-                        piece.x + (col * CELL_SIZE),
-                        piece.y + (row * CELL_SIZE),
-                        CELL_SIZE,
-                        CELL_SIZE,
-                        piece.color
-                    );
-                }
+    if (isLockedAboveTop(activePiece)) {
+        printGrid(lock_grid);
+        gameOver = true;
+        return;
+    }
+
+    checkClears(lock_grid);
+    printGrid(lock_grid);
+
+    activePiece = createPiece(bag, types);
+    if (!isValidPosition(activePiece, activePiece.x, activePiece.y, activePiece.rotation, lock_grid)) {
+        gameOver = true;
+    }
+}
+
+void drawGrid(const std::vector<std::vector<int>>& grid) {
+    int rows = static_cast<int>(grid.size());
+    for (int row = 0; row < rows; ++row) {
+        int cols = static_cast<int>(grid[row].size());
+        for (int col = 0; col < cols; ++col) {
+            if (grid[row][col] != 0) {
+                DrawRectangle(
+                    col * CELL_SIZE,
+                    row * CELL_SIZE,
+                    CELL_SIZE,
+                    CELL_SIZE,
+                    GRAY
+                );
             }
         }
+    }
+}
+
+void drawActivePiece(const piece_configs::Piece& piece) {
+    const auto& shape = piece.positions[piece.rotation];
+    int size = static_cast<int>(shape.size());
+
+    for (int row = 0; row < size; ++row) {
+        for (int col = 0; col < size; ++col) {
+            if (shape[row][col] == 1) {
+                DrawRectangle(
+                    piece.x + (col * CELL_SIZE),
+                    piece.y + (row * CELL_SIZE),
+                    CELL_SIZE,
+                    CELL_SIZE,
+                    piece.color
+                );
+            }
+        }
+    }
+}
+
+void checkClears(std::vector<std::vector<int>>& grid) {
+    if (grid.empty()) return;
+    int cols = static_cast<int>(grid[0].size());
+    std::vector<int> emptyRow(cols, 0);
+    std::vector<int> clearableRows;
+
+    for (int row = 0; row < static_cast<int>(grid.size()); ++row) {
+        bool full = true;
+        for (int col = 0; col < cols; ++col) {
+            if (grid[row][col] == 0) {
+                full = false;
+                break;
+            }
+        }
+        if (full) {
+            clearableRows.push_back(row);
+        }
+    }
+
+    for (int i = static_cast<int>(clearableRows.size()) - 1; i >= 0; --i) {
+        grid.erase(grid.begin() + clearableRows[i]);
+        grid.insert(grid.begin(), emptyRow);
     }
 }
 
@@ -178,34 +238,42 @@ bool isValidPosition(const piece_configs::Piece& piece, int testX, int testY, in
     return true;
 }
 
-void updateGrid(std::vector<std::vector<int>>& lock_grid, const std::vector<piece_configs::Piece>& pieces) {
+void stampPieceToGrid(std::vector<std::vector<int>>& lock_grid, const piece_configs::Piece& piece) {
     int rows = static_cast<int>(lock_grid.size());
     int cols = rows > 0 ? static_cast<int>(lock_grid[0].size()) : 0;
 
-    lock_grid.assign(rows, std::vector<int>(cols, 0));
-    int lockedCount = static_cast<int>(pieces.size());
-    for (int i = 0; i < lockedCount; ++i) {
-        const auto& piece = pieces[i];
-        const auto& shape = piece.positions[piece.rotation];
-        int size = static_cast<int>(shape.size());
-        int baseRow = piece.y / CELL_SIZE;
-        int baseCol = piece.x / CELL_SIZE;
+    const auto& shape = piece.positions[piece.rotation];
+    int size = static_cast<int>(shape.size());
+    int baseRow = piece.y / CELL_SIZE;
+    int baseCol = piece.x / CELL_SIZE;
 
-        for (int row = 0; row < size; ++row) {
-            for (int col = 0; col < size; ++col) {
-                if (shape[row][col] == 1) {
-                    int r = baseRow + row;
-                    int c = baseCol + col;
-                    if (r >= 0 && r < rows && c >= 0 && c < cols) {
-                        lock_grid[r][c] = 1;
-                    }
+    for (int row = 0; row < size; ++row) {
+        for (int col = 0; col < size; ++col) {
+            if (shape[row][col] == 1) {
+                int r = baseRow + row;
+                int c = baseCol + col;
+                if (r >= 0 && r < rows && c >= 0 && c < cols) {
+                    lock_grid[r][c] = 1;
                 }
             }
         }
     }
 }
 
-void createPiece(std::vector<char>& bag, const std::vector<char>& types, std::vector<piece_configs::Piece>& placedPieces) {
+void printGrid(const std::vector<std::vector<int>>& lock_grid) {
+    int rows = static_cast<int>(lock_grid.size());
+    int cols = rows > 0 ? static_cast<int>(lock_grid[0].size()) : 0;
+
+    for (int r = 0; r < rows; ++r) {
+        for (int c = 0; c < cols; ++c) {
+            std::cout << lock_grid[r][c] << ' ';
+        }
+        std::cout << '\n';
+    }
+    std::cout << "-------------------" << std::endl;
+}
+
+piece_configs::Piece createPiece(std::vector<char>& bag, const std::vector<char>& types) {
     if (bag.empty()) {
         bag = types;
     }
@@ -217,6 +285,5 @@ void createPiece(std::vector<char>& bag, const std::vector<char>& types, std::ve
     char randomType = bag[randomIndex];
     bag.erase(bag.begin() + randomIndex);
 
-    piece_configs::Piece newPiece{randomType};
-    placedPieces.push_back(newPiece);
+    return piece_configs::Piece{randomType};
 }
