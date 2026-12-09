@@ -14,6 +14,7 @@ void drawPiece(const std::vector<piece_configs::Piece>& pieces);
 void createPiece(std::vector<char>& bag, const std::vector<char>& types, std::vector<piece_configs::Piece>& placedPieces);
 bool isValidPosition(const piece_configs::Piece& piece, int testX, int testY, int testRotation, const std::vector<std::vector<int>>& lock_grid);
 void updateGrid(std::vector<std::vector<int>>& lock_grid, const std::vector<piece_configs::Piece>& pieces);
+bool isLockedAboveTop(const piece_configs::Piece& piece);
 
 int main() {
     std::vector<char> types = {'i', 'o', 't', 's', 'z', 'j', 'l'};
@@ -37,14 +38,14 @@ int main() {
         if (!gameOver && !placedPieces.empty()) {
             auto& current = placedPieces.back();
 
-            if (IsKeyPressed(KEY_E)) {
+            if (IsKeyPressed(KEY_E) || IsKeyPressed(KEY_W)) {
                 int nextRot = (current.rotation + 1) % 4;
                 if (isValidPosition(current, current.x, current.y, nextRot, lock_grid)) {
                     current.rotation = nextRot;
                 }
             }
 
-            if (IsKeyPressed(KEY_Q)) {
+            if (IsKeyPressed(KEY_Q) || IsKeyPressed(KEY_S)) {
                 int nextRot = (current.rotation + 3) % 4;
                 if (isValidPosition(current, current.x, current.y, nextRot, lock_grid)) {
                     current.rotation = nextRot;
@@ -63,18 +64,17 @@ int main() {
                 }
             }
 
-            if (IsKeyPressed(KEY_S) || IsKeyPressed(KEY_DOWN)) {
-                if (isValidPosition(current, current.x, current.y + CELL_SIZE, current.rotation, lock_grid)) {
-                    current.y += CELL_SIZE;
-                }
-            }
-
-            if (IsKeyPressed(KEY_W) || IsKeyPressed(KEY_SPACE)) {
+            if (IsKeyPressed(KEY_SPACE)) {
                 while (isValidPosition(current, current.x, current.y + CELL_SIZE, current.rotation, lock_grid)) {
                     current.y += CELL_SIZE;
                 }
 
                 updateGrid(lock_grid, placedPieces);
+
+                if (isLockedAboveTop(current)) {
+                    gameOver = true;
+                }
+
                 createPiece(bag, types, placedPieces);
 
                 auto& nextPiece = placedPieces.back();
@@ -100,11 +100,12 @@ int main() {
                 }
             }
         }
-        
+
         BeginDrawing();
             ClearBackground(BLACK);
             drawPiece(placedPieces);
             if (gameOver) {
+                ClearBackground(BLACK);
                 DrawText("GAME OVER", 65, 270, 30, RED);
             }
         EndDrawing();
@@ -133,6 +134,21 @@ void drawPiece(const std::vector<piece_configs::Piece>& pieces) {
             }
         }
     }
+}
+
+bool isLockedAboveTop(const piece_configs::Piece& piece) {
+    const auto& shape = piece.positions[piece.rotation];
+    int size = static_cast<int>(shape.size());
+    int baseRow = piece.y / CELL_SIZE;
+
+    for (int row = 0; row < size; ++row) {
+        for (int col = 0; col < size; ++col) {
+            if (shape[row][col] == 1 && (baseRow + row) < 0) {
+                return true;
+            }
+        }
+    }
+    return false;
 }
 
 bool isValidPosition(const piece_configs::Piece& piece, int testX, int testY, int testRotation, const std::vector<std::vector<int>>& lock_grid) {
@@ -167,7 +183,7 @@ void updateGrid(std::vector<std::vector<int>>& lock_grid, const std::vector<piec
     int cols = rows > 0 ? static_cast<int>(lock_grid[0].size()) : 0;
 
     lock_grid.assign(rows, std::vector<int>(cols, 0));
-    int lockedCount = static_cast<int>(pieces.size()) - 1;
+    int lockedCount = static_cast<int>(pieces.size());
     for (int i = 0; i < lockedCount; ++i) {
         const auto& piece = pieces[i];
         const auto& shape = piece.positions[piece.rotation];
