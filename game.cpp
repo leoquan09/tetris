@@ -84,11 +84,23 @@ int main() {
             }
         }
 
-        if (timer >= interval) {
-            timer -= interval; 
-            if (placedPieces.back().y < SCREEN_HEIGHT - 30) placedPieces.back().y += 30;
-        }
+        if (!gameOver && timer >= interval) {
+            timer -= interval;
+            auto& current = placedPieces.back();
 
+            if (isValidPosition(current, current.x, current.y + CELL_SIZE, current.rotation, lock_grid)) {
+                current.y += CELL_SIZE;
+            } else {
+                updateGrid(lock_grid, placedPieces);
+                createPiece(bag, types, placedPieces);
+
+                auto& nextPiece = placedPieces.back();
+                if (!isValidPosition(nextPiece, nextPiece.x, nextPiece.y, nextPiece.rotation, lock_grid)) {
+                    gameOver = true;
+                }
+            }
+        }
+        
         BeginDrawing();
             ClearBackground(BLACK);
             drawPiece(placedPieces);
