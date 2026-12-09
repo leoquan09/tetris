@@ -28,7 +28,12 @@ int main() {
     InitWindow(SCREEN_WIDTH, SCREEN_HEIGHT, "tetris");
     SetTargetFPS(60);
 
+    float timer = 0.0f;
+    float interval = 0.5f;
+
     while (!WindowShouldClose()) {
+        timer += GetFrameTime();
+
         if (!gameOver && !placedPieces.empty()) {
             auto& current = placedPieces.back();
 
@@ -64,7 +69,7 @@ int main() {
                 }
             }
 
-            if (IsKeyPressed(KEY_W)) {
+            if (IsKeyPressed(KEY_W) || IsKeyPressed(KEY_SPACE)) {
                 while (isValidPosition(current, current.x, current.y + CELL_SIZE, current.rotation, lock_grid)) {
                     current.y += CELL_SIZE;
                 }
@@ -77,6 +82,11 @@ int main() {
                     gameOver = true;
                 }
             }
+        }
+
+        if (timer >= interval) {
+            timer -= interval; 
+            if (placedPieces.back().y < SCREEN_HEIGHT - 30) placedPieces.back().y += 30;
         }
 
         BeginDrawing();
