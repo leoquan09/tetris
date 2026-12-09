@@ -12,7 +12,7 @@ public:
     int rotation = 0;
     std::array<std::array<std::array<int, 4>, 4>, 4> positions{};
     int y = 0;
-    int x = 3; 
+    int x = 90; 
     Color color = PURPLE;
 
     Piece(char type) {
