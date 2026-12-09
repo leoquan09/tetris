@@ -11,17 +11,19 @@ constexpr int GRID_ROWS = 20;
 constexpr int SCREEN_WIDTH = GRID_COLS * CELL_SIZE;
 constexpr int SCREEN_HEIGHT = GRID_ROWS * CELL_SIZE;
 
-void drawGrid(const std::vector<std::vector<int>>& grid);
+using ColorGrid = std::vector<std::vector<Color>>;
+
+void drawGridLines();
+void drawGrid(const ColorGrid& grid);
 void drawActivePiece(const piece_configs::Piece& piece);
 piece_configs::Piece createPiece(std::vector<char>& bag, const std::vector<char>& types);
-bool isValidPosition(const piece_configs::Piece& piece, int testX, int testY, int testRotation, const std::vector<std::vector<int>>& lock_grid);
-void stampPieceToGrid(std::vector<std::vector<int>>& lock_grid, const piece_configs::Piece& piece);
+bool isValidPosition(const piece_configs::Piece& piece, int testX, int testY, int testRotation, const ColorGrid& lock_grid);
+void stampPieceToGrid(ColorGrid& lock_grid, const piece_configs::Piece& piece);
 bool isLockedAboveTop(const piece_configs::Piece& piece);
-void checkClears(std::vector<std::vector<int>>& grid);
-void printGrid(const std::vector<std::vector<int>>& lock_grid);
+void checkClears(ColorGrid& grid);
 void lockAndSpawnPiece(
     piece_configs::Piece& activePiece,
-    std::vector<std::vector<int>>& lock_grid,
+    ColorGrid& lock_grid,
     std::vector<char>& bag,
     const std::vector<char>& types,
     bool& gameOver
@@ -30,7 +32,7 @@ void lockAndSpawnPiece(
 int main() {
     const std::vector<char> types = {'i', 'o', 't', 's', 'z', 'j', 'l'};
     std::vector<char> bag = {'i', 'o', 't', 's', 'z', 'j', 'l'};
-    std::vector<std::vector<int>> lock_grid(GRID_ROWS, std::vector<int>(GRID_COLS, 0));
+    ColorGrid lock_grid(GRID_ROWS, std::vector<Color>(GRID_COLS, BLANK));
     bool gameOver = false;
 
     piece_configs::Piece activePiece = createPiece(bag, types);
@@ -96,6 +98,7 @@ int main() {
 
         BeginDrawing();
             ClearBackground(BLACK);
+            drawGridLines();
             drawGrid(lock_grid);
             if (!gameOver) {
                 drawActivePiece(activePiece);
@@ -112,7 +115,7 @@ int main() {
 
 void lockAndSpawnPiece(
     piece_configs::Piece& activePiece,
-    std::vector<std::vector<int>>& lock_grid,
+    ColorGrid& lock_grid,
     std::vector<char>& bag,
     const std::vector<char>& types,
     bool& gameOver
@@ -120,13 +123,14 @@ void lockAndSpawnPiece(
     stampPieceToGrid(lock_grid, activePiece);
 
     if (isLockedAboveTop(activePiece)) {
-        printGrid(lock_grid);
         gameOver = true;
         return;
     }
 
     checkClears(lock_grid);
-    printGrid(lock_grid);
+    checkClears(lock_grid);
+    checkClears(lock_grid);
+    checkClears(lock_grid);
 
     activePiece = createPiece(bag, types);
     if (!isValidPosition(activePiece, activePiece.x, activePiece.y, activePiece.rotation, lock_grid)) {
@@ -134,18 +138,18 @@ void lockAndSpawnPiece(
     }
 }
 
-void drawGrid(const std::vector<std::vector<int>>& grid) {
+void drawGrid(const ColorGrid& grid) {
     int rows = static_cast<int>(grid.size());
     for (int row = 0; row < rows; ++row) {
         int cols = static_cast<int>(grid[row].size());
         for (int col = 0; col < cols; ++col) {
-            if (grid[row][col] != 0) {
+            if (grid[row][col].a != 0) {
                 DrawRectangle(
                     col * CELL_SIZE,
                     row * CELL_SIZE,
                     CELL_SIZE,
                     CELL_SIZE,
-                    GRAY
+                    grid[row][col]
                 );
             }
         }
@@ -171,16 +175,16 @@ void drawActivePiece(const piece_configs::Piece& piece) {
     }
 }
 
-void checkClears(std::vector<std::vector<int>>& grid) {
+void checkClears(ColorGrid& grid) {
     if (grid.empty()) return;
     int cols = static_cast<int>(grid[0].size());
-    std::vector<int> emptyRow(cols, 0);
+    std::vector<Color> emptyRow(cols, BLANK);
     std::vector<int> clearableRows;
 
     for (int row = 0; row < static_cast<int>(grid.size()); ++row) {
         bool full = true;
         for (int col = 0; col < cols; ++col) {
-            if (grid[row][col] == 0) {
+            if (grid[row][col].a == 0) {
                 full = false;
                 break;
             }
@@ -211,7 +215,7 @@ bool isLockedAboveTop(const piece_configs::Piece& piece) {
     return false;
 }
 
-bool isValidPosition(const piece_configs::Piece& piece, int testX, int testY, int testRotation, const std::vector<std::vector<int>>& lock_grid) {
+bool isValidPosition(const piece_configs::Piece& piece, int testX, int testY, int testRotation, const ColorGrid& lock_grid) {
     const auto& shape = piece.positions[testRotation];
     int gridSize = static_cast<int>(shape.size());
 
@@ -228,7 +232,7 @@ bool isValidPosition(const piece_configs::Piece& piece, int testX, int testY, in
                 int gridCol = blockX / CELL_SIZE;
                 int gridRow = blockY / CELL_SIZE;
                 if (gridRow >= 0 && gridRow < GRID_ROWS && gridCol >= 0 && gridCol < GRID_COLS) {
-                    if (lock_grid[gridRow][gridCol] != 0) {
+                    if (lock_grid[gridRow][gridCol].a != 0) {
                         return false;
                     }
                 }
@@ -238,39 +242,28 @@ bool isValidPosition(const piece_configs::Piece& piece, int testX, int testY, in
     return true;
 }
 
-void stampPieceToGrid(std::vector<std::vector<int>>& lock_grid, const piece_configs::Piece& piece) {
-    int rows = static_cast<int>(lock_grid.size());
-    int cols = rows > 0 ? static_cast<int>(lock_grid[0].size()) : 0;
-
+void stampPieceToGrid(ColorGrid& lock_grid, const piece_configs::Piece& piece) {
+    int targetX = piece.x/CELL_SIZE;
+    int targetY = piece.y/CELL_SIZE;
     const auto& shape = piece.positions[piece.rotation];
-    int size = static_cast<int>(shape.size());
-    int baseRow = piece.y / CELL_SIZE;
-    int baseCol = piece.x / CELL_SIZE;
 
-    for (int row = 0; row < size; ++row) {
-        for (int col = 0; col < size; ++col) {
-            if (shape[row][col] == 1) {
-                int r = baseRow + row;
-                int c = baseCol + col;
-                if (r >= 0 && r < rows && c >= 0 && c < cols) {
-                    lock_grid[r][c] = 1;
-                }
-            }
+    for (int row = 0; row < static_cast<int>(shape.size()); ++row) {
+        for (int col = 0; col < static_cast<int>(shape[row].size()); ++col) {
+            if (shape[row][col] == 0) continue;
+            if (targetX+col >= GRID_COLS || targetY+row >= GRID_ROWS || targetX+col < 0 || targetY+row < 0) continue;
+            lock_grid[targetY+row][targetX+col] = piece.color;
         }
     }
 }
 
-void printGrid(const std::vector<std::vector<int>>& lock_grid) {
-    int rows = static_cast<int>(lock_grid.size());
-    int cols = rows > 0 ? static_cast<int>(lock_grid[0].size()) : 0;
-
-    for (int r = 0; r < rows; ++r) {
-        for (int c = 0; c < cols; ++c) {
-            std::cout << lock_grid[r][c] << ' ';
-        }
-        std::cout << '\n';
+void drawGridLines() {
+    for (int col = 0; col < GRID_COLS; ++col) {
+        DrawLine(col * CELL_SIZE, 0, col * CELL_SIZE, SCREEN_HEIGHT, Color{ 80, 80, 80, 100 });
     }
-    std::cout << "-------------------" << std::endl;
+
+    for (int row = 0; row < GRID_ROWS; ++row) {
+        DrawLine(0, row * CELL_SIZE, SCREEN_WIDTH, row * CELL_SIZE, Color{ 80, 80, 80, 100 });
+    }
 }
 
 piece_configs::Piece createPiece(std::vector<char>& bag, const std::vector<char>& types) {
