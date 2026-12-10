@@ -56,14 +56,14 @@ int main() {
         timer += dt;
 
         if (!gameOver) {
-            if (IsKeyPressed(KEY_E) || IsKeyPressed(KEY_W)) {
+            if (IsKeyPressed(KEY_E) || IsKeyPressed(KEY_RIGHT) || IsKeyPressed(KEY_UP)) {
                 int nextRot = (activePiece.rotation + 1) % 4;
                 if (isValidPosition(activePiece, activePiece.x, activePiece.y, nextRot, lock_grid)) {
                     activePiece.rotation = nextRot;
                 }
             }
 
-            if (IsKeyPressed(KEY_Q) || IsKeyPressed(KEY_S)) {
+            if (IsKeyPressed(KEY_Q) || IsKeyPressed(KEY_LEFT) || IsKeyPressed(KEY_DOWN)) {
                 int nextRot = (activePiece.rotation + 3) % 4;
                 if (isValidPosition(activePiece, activePiece.x, activePiece.y, nextRot, lock_grid)) {
                     activePiece.rotation = nextRot;
@@ -82,7 +82,7 @@ int main() {
                 }
             }
 
-            if (IsKeyPressed(KEY_SPACE)) {
+            if (IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_W)) {
                 while (isValidPosition(activePiece, activePiece.x, activePiece.y + CELL_SIZE, activePiece.rotation, lock_grid)) {
                     activePiece.y += CELL_SIZE;
                 }
@@ -93,7 +93,7 @@ int main() {
         }
 
         if (!gameOver) {
-            bool holdingSoftDrop = IsKeyDown(KEY_DOWN);
+            bool holdingSoftDrop = IsKeyDown(KEY_S);
             float activeInterval = holdingSoftDrop ? softDropInterval : normalInterval;
 
             if (timer >= activeInterval) {
@@ -149,9 +149,6 @@ void lockAndSpawnPiece(
         return;
     }
 
-    checkClears(lock_grid);
-    checkClears(lock_grid);
-    checkClears(lock_grid);
     checkClears(lock_grid);
 
     activePiece = createPiece(bag, types);
@@ -218,8 +215,8 @@ void checkClears(ColorGrid& grid) {
 
     for (int i = static_cast<int>(clearableRows.size()) - 1; i >= 0; --i) {
         grid.erase(grid.begin() + clearableRows[i]);
-        grid.insert(grid.begin(), emptyRow);
     }
+    grid.insert(grid.begin(), clearableRows.size(), emptyRow);
 }
 
 bool isLockedAboveTop(const piece_configs::Piece& piece) {
