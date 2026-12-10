@@ -45,10 +45,15 @@ int main() {
     SetTargetFPS(60);
 
     float timer = 0.0f;
-    float interval = 0.5f;
+    float normalInterval = 0.5f;
+    float softDropInterval = 0.05f;
+
+    float lockTimer = 0.0f;
+    constexpr float LOCK_DELAY = 0.5f;
 
     while (!WindowShouldClose()) {
-        timer += GetFrameTime();
+        float dt = GetFrameTime();
+        timer += dt;
 
         if (!gameOver) {
             if (IsKeyPressed(KEY_E) || IsKeyPressed(KEY_W)) {
@@ -82,17 +87,34 @@ int main() {
                     activePiece.y += CELL_SIZE;
                 }
                 lockAndSpawnPiece(activePiece, lock_grid, bag, types, gameOver);
+                lockTimer = 0.0f;
                 timer = 0.0f;
             }
         }
 
-        if (!gameOver && timer >= interval) {
-            timer -= interval;
+        if (!gameOver) {
+            bool holdingSoftDrop = IsKeyDown(KEY_DOWN);
+            float activeInterval = holdingSoftDrop ? softDropInterval : normalInterval;
 
-            if (isValidPosition(activePiece, activePiece.x, activePiece.y + CELL_SIZE, activePiece.rotation, lock_grid)) {
-                activePiece.y += CELL_SIZE;
+            if (timer >= activeInterval) {
+                timer = 0.0f;
+
+                if (isValidPosition(activePiece, activePiece.x, activePiece.y + CELL_SIZE, activePiece.rotation, lock_grid)) {
+                    activePiece.y += CELL_SIZE;
+                    lockTimer = 0.0f;
+                }
+            }
+
+            bool canMoveDown = isValidPosition(activePiece, activePiece.x, activePiece.y + CELL_SIZE, activePiece.rotation, lock_grid);
+            if (!canMoveDown) {
+                lockTimer += dt;
+                if (lockTimer >= LOCK_DELAY) {
+                    lockAndSpawnPiece(activePiece, lock_grid, bag, types, gameOver);
+                    lockTimer = 0.0f;
+                    timer = 0.0f;
+                }
             } else {
-                lockAndSpawnPiece(activePiece, lock_grid, bag, types, gameOver);
+                lockTimer = 0.0f;
             }
         }
 
