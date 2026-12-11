@@ -20,13 +20,15 @@ piece_configs::Piece createPiece(std::vector<char>& bag, const std::vector<char>
 bool isValidPosition(const piece_configs::Piece& piece, int testX, int testY, int testRotation, const ColorGrid& lock_grid);
 void stampPieceToGrid(ColorGrid& lock_grid, const piece_configs::Piece& piece);
 bool isLockedAboveTop(const piece_configs::Piece& piece);
-void checkClears(ColorGrid& grid);
+void checkClears(ColorGrid& grid, int& linesCleared, int& score);
 void lockAndSpawnPiece(
     piece_configs::Piece& activePiece,
     ColorGrid& lock_grid,
     std::vector<char>& bag,
     const std::vector<char>& types,
-    bool& gameOver
+    bool& gameOver,
+    int& linesCleared,
+    int& score
 );
 
 int main() {
@@ -35,14 +37,25 @@ int main() {
     ColorGrid lock_grid(GRID_ROWS, std::vector<Color>(GRID_COLS, BLANK));
     bool gameOver = false;
 
+    int linesCleared = 0;
+    int score = 0;
+
     piece_configs::Piece activePiece = createPiece(bag, types);
     if (!isValidPosition(activePiece, activePiece.x, activePiece.y, activePiece.rotation, lock_grid)) {
         gameOver = true;
     }
 
     SetConfigFlags(FLAG_WINDOW_HIGHDPI);
-    InitWindow(SCREEN_WIDTH, SCREEN_HEIGHT, "tetris");
+    InitWindow(SCREEN_WIDTH + 200, SCREEN_HEIGHT, "tetris");
     SetTargetFPS(60);
+
+    Font titleFont = LoadFontEx("tiny5duo.ttf", 48, 0, 250);
+    Font scoreFont = LoadFontEx("PressStart2P-Regular.ttf", 24, 0, 250);
+    Font labelFont = LoadFontEx("Silkscreen-Regular.ttf", 16, 0, 250);
+
+    SetTextureFilter(titleFont.texture, TEXTURE_FILTER_POINT);
+    SetTextureFilter(scoreFont.texture, TEXTURE_FILTER_POINT);
+    SetTextureFilter(labelFont.texture, TEXTURE_FILTER_POINT);
 
     float timer = 0.0f;
     float normalInterval = 0.5f;
@@ -86,7 +99,7 @@ int main() {
                 while (isValidPosition(activePiece, activePiece.x, activePiece.y + CELL_SIZE, activePiece.rotation, lock_grid)) {
                     activePiece.y += CELL_SIZE;
                 }
-                lockAndSpawnPiece(activePiece, lock_grid, bag, types, gameOver);
+                lockAndSpawnPiece(activePiece, lock_grid, bag, types, gameOver, linesCleared, score);
                 lockTimer = 0.0f;
                 timer = 0.0f;
             }
@@ -109,7 +122,7 @@ int main() {
             if (!canMoveDown) {
                 lockTimer += dt;
                 if (lockTimer >= LOCK_DELAY) {
-                    lockAndSpawnPiece(activePiece, lock_grid, bag, types, gameOver);
+                    lockAndSpawnPiece(activePiece, lock_grid, bag, types, gameOver, linesCleared, score);
                     lockTimer = 0.0f;
                     timer = 0.0f;
                 }
@@ -124,6 +137,11 @@ int main() {
             drawGrid(lock_grid);
             if (!gameOver) {
                 drawActivePiece(activePiece);
+                DrawTextEx(titleFont, "TETRIS", (Vector2){ SCREEN_WIDTH+15, 30 }, 48.0f, 2.0f, SKYBLUE);
+                DrawTextEx(labelFont, "LINES CLEARED", (Vector2){ SCREEN_WIDTH+20, 100 }, 16.0f, 1.0f, LIGHTGRAY);
+                DrawTextEx(scoreFont, TextFormat("%i", linesCleared), (Vector2){ SCREEN_WIDTH+25, 125 }, 24.0f, 2.0f, WHITE);
+                DrawTextEx(labelFont, "SCORE", (Vector2){ SCREEN_WIDTH+20, 175 }, 16.0f, 1.0f, LIGHTGRAY);
+                DrawTextEx(scoreFont, TextFormat("%i", score), (Vector2){ SCREEN_WIDTH+25, 200 }, 24.0f, 2.0f, WHITE);
             }
             if (gameOver) {
                 DrawText("GAME OVER", 65, 270, 30, RED);
@@ -140,7 +158,9 @@ void lockAndSpawnPiece(
     ColorGrid& lock_grid,
     std::vector<char>& bag,
     const std::vector<char>& types,
-    bool& gameOver
+    bool& gameOver,
+    int& linesCleared,
+    int& score
 ) {
     stampPieceToGrid(lock_grid, activePiece);
 
@@ -149,7 +169,8 @@ void lockAndSpawnPiece(
         return;
     }
 
-    checkClears(lock_grid);
+    score += 25;
+    checkClears(lock_grid, linesCleared, score);
 
     activePiece = createPiece(bag, types);
     if (!isValidPosition(activePiece, activePiece.x, activePiece.y, activePiece.rotation, lock_grid)) {
@@ -194,7 +215,7 @@ void drawActivePiece(const piece_configs::Piece& piece) {
     }
 }
 
-void checkClears(ColorGrid& grid) {
+void checkClears(ColorGrid& grid, int& linesCleared, int& score) {
     if (grid.empty()) return;
     int cols = static_cast<int>(grid[0].size());
     std::vector<Color> emptyRow(cols, BLANK);
@@ -217,6 +238,8 @@ void checkClears(ColorGrid& grid) {
         grid.erase(grid.begin() + clearableRows[i]);
     }
     grid.insert(grid.begin(), clearableRows.size(), emptyRow);
+    linesCleared += clearableRows.size();
+    score += clearableRows.size() * 100;
 }
 
 bool isLockedAboveTop(const piece_configs::Piece& piece) {
@@ -277,12 +300,13 @@ void stampPieceToGrid(ColorGrid& lock_grid, const piece_configs::Piece& piece) {
 
 void drawGridLines() {
     for (int col = 0; col < GRID_COLS; ++col) {
-        DrawLine(col * CELL_SIZE, 0, col * CELL_SIZE, SCREEN_HEIGHT, Color{ 80, 80, 80, 100 });
+        DrawLine(col * CELL_SIZE, 0, col * CELL_SIZE, SCREEN_HEIGHT, Color{ 80, 80, 80, 130 });
     }
 
     for (int row = 0; row < GRID_ROWS; ++row) {
-        DrawLine(0, row * CELL_SIZE, SCREEN_WIDTH, row * CELL_SIZE, Color{ 80, 80, 80, 100 });
+        DrawLine(0, row * CELL_SIZE, SCREEN_WIDTH, row * CELL_SIZE, Color{ 80, 80, 80, 130 });
     }
+    DrawLine(SCREEN_WIDTH, 0, SCREEN_WIDTH, SCREEN_HEIGHT, Color{ 80, 80, 80, 130 });
 }
 
 piece_configs::Piece createPiece(std::vector<char>& bag, const std::vector<char>& types) {
